@@ -147,3 +147,4 @@ td .nm{font-weight:700;display:block}td .sub{color:var(--muted);font-size:.82rem
   .hide-m{display:none}
 }
 [hidden]{display:none!important}
+.fld label.switch{display:flex;margin-bottom:0}

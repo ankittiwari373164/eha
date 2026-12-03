@@ -11,7 +11,7 @@
     <nav>
       <a href="#dashboard" data-v="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
       <a href="#leads" data-v="leads"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/></svg>Leads<span class="pill" id="newCount" hidden></span></a>
-      <a href="#zoho" data-v="zoho"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>Zoho CRM</a>
+      <a href="#zoho" data-v="zoho"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>Zoho / Bigin</a>
       <a href="#settings" data-v="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings & team</a>
       <a href="/" target="_blank"><svg viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>View website</a>
     </nav>
@@ -59,31 +59,36 @@
 
     <!-- ZOHO -->
     <section class="view" id="v-zoho">
-      <div class="top"><div><h1>Zoho CRM integration</h1><p>Push website leads into Zoho CRM <b>Leads</b> automatically or on demand.</p></div></div>
+      <div class="top"><div><h1>Zoho integration</h1><p id="zIntro">Send website leads into Zoho automatically or on demand.</p></div></div>
       <div class="row2">
         <div class="card">
           <div class="status-box"><span class="dot no" id="zDot"></span><div><b id="zState">Not connected</b><br><span class="muted" id="zAs"></span></div><div style="margin-left:auto;display:flex;gap:8px"><button class="btn sm ghost" id="zTest">Test</button><button class="btn sm danger" id="zDisc">Disconnect</button></div></div>
           <form id="zForm" class="form-grid">
+            <div class="fld"><label>Zoho product</label><select class="inp" name="product" id="zProduct"></select><div class="hint">Using bigin.zoho.com? Choose Zoho Bigin.</div></div>
             <div class="fld"><label>Data centre</label><select class="inp" name="dc" id="zDc"></select><div class="hint">Where your Zoho account lives (e.g. Australia → zoho.com.au)</div></div>
-            <div class="fld"><label>Lead Source value</label><input class="inp" name="leadSource" placeholder="Website"><div class="hint">Must match a Lead Source picklist value in Zoho</div></div>
+            <div class="fld crm-only"><label>Lead Source value</label><input class="inp" name="leadSource" placeholder="Website"><div class="hint">Must match a Lead Source picklist value in Zoho CRM</div></div>
+            <div class="fld bigin-only" style="grid-column:1/-1"><label class="switch"><input type="checkbox" name="createDeal"><i></i>Also create a Deal in a Bigin pipeline for each lead</label></div>
+            <div class="fld bigin-only"><label>Pipeline name</label><input class="inp" name="pipelineName" placeholder="Sales Pipeline"></div>
+            <div class="fld bigin-only"><label>Sub-pipeline</label><input class="inp" name="subPipeline" placeholder="Sales Pipeline Standard"><div class="hint">Shown on the tab at the bottom of your Bigin board</div></div>
+            <div class="fld bigin-only"><label>Starting stage</label><input class="inp" name="stage" placeholder="Qualification"><div class="hint">Must match a stage name exactly</div></div>
             <div class="fld"><label>Client ID</label><input class="inp" name="clientId" autocomplete="off"></div>
             <div class="fld"><label>Client Secret</label><input class="inp" name="clientSecret" type="password" autocomplete="new-password" placeholder="••••••• (leave blank to keep)"></div>
             <div class="fld" style="grid-column:1/-1"><label>Refresh token (optional — or use “Connect with Zoho” below)</label><input class="inp" name="refreshToken" type="password" autocomplete="off" placeholder="1000.xxxx… from a Self Client (leave blank to keep)"></div>
-            <div class="fld" style="grid-column:1/-1"><label class="switch"><input type="checkbox" name="autoSync"><i></i>Automatically send every new lead to Zoho CRM</label></div>
+            <div class="fld" style="grid-column:1/-1"><label class="switch"><input type="checkbox" name="autoSync"><i></i>Automatically send every new lead to Zoho</label></div>
             <div style="grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save settings</button><a class="btn gold" id="zConnect" href="/admin/api/zoho/authorize">Connect with Zoho →</a><button class="btn ghost" type="button" id="zSyncAll">Sync all unsynced leads</button></div>
           </form>
         </div>
         <div class="card"><h3>Setup guide</h3>
           <ol class="steps-ol">
-            <li>Go to <b>api-console.zoho.com</b> (use your region’s domain, e.g. <code>api-console.zoho.com.au</code>).</li>
+            <li>Go to <b>api-console.zoho.com.au</b> (Australian account), signed in as your Bigin admin.</li>
             <li>Add a <b>Server-based Application</b>. Homepage: your site URL.</li>
             <li>Authorised redirect URI — copy exactly:<br><code id="zRedirect"></code></li>
             <li>Paste the Client ID & Secret here, choose your data centre and <b>Save</b>.</li>
             <li>Click <b>Connect with Zoho</b> and approve access.</li>
             <li>Click <b>Test</b>, then enable auto-sync.</li>
           </ol>
-          <p class="muted" style="margin-top:14px;font-size:.85rem">Alternative: create a <b>Self Client</b>, generate a code with scope <code>ZohoCRM.modules.leads.ALL,ZohoCRM.users.READ</code>, exchange it for a refresh token and paste it above.</p>
-          <p class="muted" style="margin-top:10px;font-size:.85rem">Leads are <b>upserted by email</b>, so re-syncing updates the existing Zoho record instead of creating duplicates.</p>
+          <p class="muted" style="margin-top:14px;font-size:.85rem"><b>Bigin:</b> each lead becomes a <b>Contact</b> (matched by email, so no duplicates) plus one <b>Deal</b> in your pipeline at the starting stage, with all form answers in the description.</p>
+          <p class="muted" style="margin-top:10px;font-size:.85rem">Scopes requested: <code id="zScopes"></code></p>
         </div>
       </div>
       <div class="card"><h3>Sync activity</h3><div class="log" id="zLog"></div></div>
@@ -101,7 +106,14 @@
             <div class="fld"><label>New password (min 10 chars)</label><input class="inp" name="newPassword" type="password" autocomplete="new-password"></div>
             <div><button class="btn" type="submit">Save account</button></div>
           </form></div>
-        <div class="card"><h3>Team members</h3><div id="users"></div>
+        <div class="card"><h3>Lead email alerts</h3>
+          <div class="status-box" style="margin-bottom:14px"><span class="dot no" id="nDot"></span><div><b id="nState">Checking…</b><br><span class="muted" id="nInfo"></span></div></div>
+          <form id="notifyForm" class="form-grid">
+            <div class="fld" style="grid-column:1/-1"><label>Send new-lead alerts to</label><input class="inp" name="email" placeholder="info@e-h-a.com.au"><div class="hint">Separate multiple addresses with commas</div></div>
+            <div class="fld" style="grid-column:1/-1"><label class="switch"><input type="checkbox" name="enabled"><i></i>Email me every new lead</label></div>
+            <div style="display:flex;gap:10px"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="nTest">Send test email</button></div>
+          </form></div>
+        <div class="card" style="grid-column:1/-1"><h3>Team members</h3><div id="users"></div>
           <form id="userForm" class="form-grid" style="margin-top:18px;padding-top:18px;border-top:1px solid var(--line)">
             <div class="fld"><label>Name</label><input class="inp" name="name" required></div>
             <div class="fld"><label>Email</label><input class="inp" name="email" type="email" required></div>

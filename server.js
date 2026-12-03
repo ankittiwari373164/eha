@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const db = require('./lib/db');
 const zoho = require('./lib/zoho');
+const mailer = require('./lib/mailer');
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = (process.env.BASE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL : `http://localhost:${PORT}`)).replace(/\/$/, '');
@@ -168,9 +169,10 @@ app.post('/api/leads', async (req, res) => {
     zoho: { id: null, syncedAt: null, error: null },
   });
   s.leads.unshift(rec); db.save();
-  if (s.settings.zoho.autoSync && zoho.configured(s.settings.zoho)) {
-    await Promise.race([syncLead(rec).catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
-  }
+  const jobs = [];
+  if (s.settings.zoho.autoSync && zoho.configured(s.settings.zoho)) jobs.push(syncLead(rec).catch(() => {}));
+  if (s.settings.notifyEnabled && s.settings.notifyEmail && mailer.configured()) jobs.push(notifyLead(rec));
+  if (jobs.length) await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 9000))]);
   res.json({ ok: true, ref: rec.ref });
 });
 
@@ -182,13 +184,21 @@ function scoreLead(l, source) {
   return Math.min(100, sc);
 }
 
+async function notifyLead(lead) {
+  const st = db.get().settings;
+  try { await mailer.sendLeadAlert(st.notifyEmail, lead, BASE_URL + '/admin/#leads'); lead.activity.unshift({ at: now(), text: `Email alert sent to ${st.notifyEmail}` }); }
+  catch (e) { console.error('Lead email failed', e.message); lead.activity.unshift({ at: now(), text: 'Email alert failed: ' + e.message }); }
+  db.save();
+}
+
 async function syncLead(lead) {
   const s = db.get(); const cfg = s.settings.zoho;
   try {
     const r = await zoho.pushLead(cfg, lead);
-    lead.zoho = { id: r.id, syncedAt: now(), error: null };
-    lead.activity.unshift({ at: now(), text: `Synced to Zoho CRM (${r.action || 'upsert'})` });
-    s.zohoLog.unshift({ at: now(), ok: true, ref: lead.ref, msg: r.action || 'synced' });
+    const label = cfg.product === 'crm' ? 'Zoho CRM' : 'Zoho Bigin';
+    lead.zoho = { id: r.id, dealId: r.dealId || null, syncedAt: now(), error: r.dealError ? 'Contact saved, but deal failed: ' + r.dealError : null };
+    lead.activity.unshift({ at: now(), text: `Synced to ${label} (${r.action || 'upsert'})${r.dealId ? ' + deal created' : ''}` });
+    s.zohoLog.unshift({ at: now(), ok: !r.dealError, ref: lead.ref, msg: (r.action || 'synced') + (r.dealId ? ' · deal ' + r.dealId : '') + (r.dealError ? ' · deal error: ' + r.dealError : '') });
   } catch (e) {
     lead.zoho = Object.assign({}, lead.zoho, { error: e.message });
     s.zohoLog.unshift({ at: now(), ok: false, ref: lead.ref, msg: e.message });
@@ -290,7 +300,7 @@ A.post('/leads/bulk', async (req, res) => {
 });
 
 // Zoho settings
-const zohoPublic = (z) => ({ dc: z.dc, clientId: z.clientId, hasSecret: !!z.clientSecret, connected: zoho.configured(z), autoSync: z.autoSync, leadSource: z.leadSource, connectedAs: z.connectedAs, redirectUri: BASE_URL + '/admin/zoho/callback', dcs: zoho.DCS });
+const zohoPublic = (z) => ({ product: z.product, products: Object.fromEntries(Object.entries(zoho.PRODUCTS).map(([k, v]) => [k, v.label])), createDeal: z.createDeal !== false, pipelineName: z.pipelineName, subPipeline: z.subPipeline, stage: z.stage, dc: z.dc, clientId: z.clientId, hasSecret: !!z.clientSecret, connected: zoho.configured(z), autoSync: z.autoSync, leadSource: z.leadSource, connectedAs: z.connectedAs, redirectUri: BASE_URL + '/admin/zoho/callback', dcs: zoho.DCS });
 A.get('/zoho', (req, res) => res.json(Object.assign(zohoPublic(db.get().settings.zoho), { log: db.get().zohoLog.slice(0, 30) })));
 A.put('/zoho', (req, res) => {
   const z = db.get().settings.zoho; const b = req.body;
@@ -300,6 +310,9 @@ A.put('/zoho', (req, res) => {
   if (typeof b.refreshToken === 'string' && b.refreshToken.trim()) z.refreshToken = clean(b.refreshToken, 300);
   if (typeof b.autoSync === 'boolean') z.autoSync = b.autoSync;
   if (typeof b.leadSource === 'string') z.leadSource = clean(b.leadSource, 60) || 'Website';
+  if (b.product && zoho.PRODUCTS[b.product] && b.product !== z.product) { z.product = b.product; z.refreshToken = ''; z.connectedAs = ''; }
+  if (typeof b.createDeal === 'boolean') z.createDeal = b.createDeal;
+  for (const k of ['pipelineName', 'subPipeline', 'stage']) if (typeof b[k] === 'string' && b[k].trim()) z[k] = clean(b[k], 80);
   zoho.reset(); db.save(); res.json(zohoPublic(z));
 });
 A.post('/zoho/test', async (req, res) => {
@@ -341,6 +354,23 @@ A.delete('/users/:id', (req, res) => {
   const s = db.get(); s.users = s.users.filter((u) => u.id !== req.params.id);
   for (const k of Object.keys(s.sessions)) if (s.sessions[k].uid === req.params.id) delete s.sessions[k];
   db.save(); res.json(s.users.map(safeUser));
+});
+
+// lead notification emails
+A.get('/notify', (req, res) => { const st = db.get().settings; res.json({ email: st.notifyEmail, enabled: !!st.notifyEnabled, smtp: mailer.configured(), info: mailer.info() }); });
+A.put('/notify', (req, res) => {
+  const st = db.get().settings; const b = req.body;
+  if (typeof b.email === 'string') {
+    const list = b.email.split(/[,;\s]+/).filter(Boolean);
+    if (!list.length || !list.every((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) return res.status(400).json({ error: 'Enter valid email address(es), separated by commas' });
+    st.notifyEmail = list.join(', ');
+  }
+  if (typeof b.enabled === 'boolean') st.notifyEnabled = b.enabled;
+  db.save(); res.json({ email: st.notifyEmail, enabled: st.notifyEnabled, smtp: mailer.configured(), info: mailer.info() });
+});
+A.post('/notify/test', async (req, res) => {
+  if (!mailer.configured()) return res.status(400).json({ error: 'Email sending is not set up. Add SMTP_HOST, SMTP_USER and SMTP_PASS environment variables.' });
+  try { await mailer.sendTest(db.get().settings.notifyEmail); res.json({ ok: true }); } catch (e) { res.status(502).json({ error: 'Email failed: ' + e.message }); }
 });
 
 app.use('/admin/api', A);

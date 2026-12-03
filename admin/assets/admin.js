@@ -134,7 +134,7 @@
         ${row('Employment', esc(l.employment))}${row('Interest', esc(l.homeType))}${row('Message', esc(l.message).replace(/\n/g, '<br>'))}
         ${row('Consent', l.consent ? '✓ Yes' : 'No')}${row('Marketing', l.marketing ? '✓ Opted in' : 'No')}${row('Page', esc(l.page))}
         ${row('Campaign', l.utm && Object.keys(l.utm).length ? esc(Object.entries(l.utm).map(([k, v]) => k.replace('utm_', '') + ': ' + v).join(', ')) : '')}
-        ${row('Zoho CRM', l.zoho && l.zoho.id ? `✓ ID ${esc(l.zoho.id)}<br><span class="muted">${esc(fmtDate(l.zoho.syncedAt))}</span>` : l.zoho && l.zoho.error ? `<span class="z-err">${esc(l.zoho.error)}</span>` : 'Not synced')}
+        ${row('Zoho', l.zoho && l.zoho.id ? `✓ Contact ${esc(l.zoho.id)}${l.zoho.dealId ? '<br>✓ Deal ' + esc(l.zoho.dealId) : ''}${l.zoho.error ? '<br><span class="z-err">' + esc(l.zoho.error) + '</span>' : ''}<br><span class="muted">${esc(fmtDate(l.zoho.syncedAt))}</span>` : l.zoho && l.zoho.error ? `<span class="z-err">${esc(l.zoho.error)}</span>` : 'Not synced')}
       </dl></div>
       <div class="card notes"><h3>Notes</h3><textarea id="dNote" placeholder="Add a call note, next step…"></textarea><button class="btn sm" id="dAddNote" style="margin:10px 0 14px">Add note</button>
         <div style="display:grid;gap:10px">${l.notes.map((n) => `<div class="note">${esc(n.text)}<small>${esc(n.by)} · ${esc(fmtDate(n.at))}</small></div>`).join('') || '<p class="muted">No notes yet.</p>'}</div></div>
@@ -145,7 +145,7 @@
     $('#dFollow').onchange = async (e) => { await api('/leads/' + l.id, { method: 'PATCH', body: { followUp: e.target.value } }); toast('Follow-up date saved'); };
     $('#dAddNote').onclick = async () => { const t = $('#dNote').value.trim(); if (!t) return; renderLead(await api(`/leads/${l.id}/notes`, { method: 'POST', body: { text: t } })); toast('Note added'); };
     $('#dDel').onclick = async () => { if (!confirm('Delete this lead permanently?')) return; await api('/leads/' + l.id, { method: 'DELETE' }); closeDrawer(); toast('Lead deleted'); refresh(); };
-    $('#dSync').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Syncing…'; try { renderLead(await api(`/leads/${l.id}/sync`, { method: 'POST' })); toast('Sent to Zoho CRM'); } catch (x) { toast(x.message, true); if (x.data && x.data.lead) renderLead(x.data.lead); else { e.target.disabled = false; e.target.textContent = 'Retry Zoho sync'; } } refresh(); };
+    $('#dSync').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Syncing…'; try { renderLead(await api(`/leads/${l.id}/sync`, { method: 'POST' })); toast('Sent to Zoho'); } catch (x) { toast(x.message, true); if (x.data && x.data.lead) renderLead(x.data.lead); else { e.target.disabled = false; e.target.textContent = 'Retry Zoho sync'; } } refresh(); };
   }
   const refresh = () => { const v = (location.hash.slice(1) || 'dashboard').split('?')[0]; if (v === 'leads') loadLeads(); else if (v === 'dashboard') loadDash(); };
 
@@ -154,19 +154,22 @@
     if (qs.get('ok')) toast('Zoho CRM connected!'); if (qs.get('err')) toast('Zoho: ' + qs.get('err'), true);
     if (qs.get('ok') || qs.get('err')) history.replaceState(null, '', '#zoho');
     const z = await api('/zoho'); const f = $('#zForm');
+    $('#zProduct').innerHTML = Object.entries(z.products).map(([k, v]) => `<option value="${esc(k)}" ${k === z.product ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    f.createDeal.checked = !!z.createDeal; f.pipelineName.value = z.pipelineName || ''; f.subPipeline.value = z.subPipeline || ''; f.stage.value = z.stage || '';
+    zProductUI(z.product);
     $('#zDc').innerHTML = Object.entries(z.dcs).map(([k, v]) => `<option value="${esc(k)}" ${k === z.dc ? 'selected' : ''}>${esc(v)} (zoho.${esc(k)})</option>`).join('');
     f.clientId.value = z.clientId || ''; f.leadSource.value = z.leadSource || 'Website'; f.autoSync.checked = !!z.autoSync; f.clientSecret.value = ''; f.refreshToken.value = '';
     f.clientSecret.placeholder = z.hasSecret ? '••••••• saved (leave blank to keep)' : 'Paste client secret';
     $('#zRedirect').textContent = z.redirectUri;
     $('#zDot').className = 'dot ' + (z.connected ? 'ok' : 'no');
-    $('#zState').textContent = z.connected ? 'Connected to Zoho CRM' : 'Not connected';
+    $('#zState').textContent = z.connected ? `Connected to ${z.products[z.product]}` : 'Not connected';
     $('#zAs').textContent = z.connected ? (z.connectedAs || 'Credentials saved — click Test to verify') : 'Add your API credentials below.';
     $('#zDisc').hidden = !z.connected; $('#zTest').hidden = !z.connected;
     $('#zLog').innerHTML = z.log.length ? z.log.map((x) => `<div><span class="${x.ok ? 'z-ok' : 'z-err'}">${x.ok ? '✓' : '✗'}</span><b>${esc(x.ref)}</b><span class="muted" style="flex:1">${esc(x.msg)}</span><span class="muted">${ago(x.at)}</span></div>`).join('') : '<p class="muted">No sync activity yet.</p>';
   }
   $('#zForm').onsubmit = async (e) => {
     e.preventDefault(); const f = e.target;
-    try { await api('/zoho', { method: 'PUT', body: { dc: f.dc.value, clientId: f.clientId.value, clientSecret: f.clientSecret.value, refreshToken: f.refreshToken.value, leadSource: f.leadSource.value, autoSync: f.autoSync.checked } }); toast('Zoho settings saved'); loadZoho(new URLSearchParams()); } catch (x) { toast(x.message, true); }
+    try { await api('/zoho', { method: 'PUT', body: { product: f.product.value, createDeal: f.createDeal.checked, pipelineName: f.pipelineName.value, subPipeline: f.subPipeline.value, stage: f.stage.value, dc: f.dc.value, clientId: f.clientId.value, clientSecret: f.clientSecret.value, refreshToken: f.refreshToken.value, leadSource: f.leadSource.value, autoSync: f.autoSync.checked } }); toast('Zoho settings saved' + (f.product.value !== (window.__zp || f.product.value) ? '. Product changed: click Connect with Zoho again' : '')); loadZoho(new URLSearchParams()); } catch (x) { toast(x.message, true); }
   };
   $('#zConnect').onclick = (e) => { if (!$('#zForm').clientId.value) { e.preventDefault(); toast('Enter and save your Client ID and Secret first', true); } };
   $('#zTest').onclick = async (e) => { e.target.disabled = true; try { const r = await api('/zoho/test', { method: 'POST' }); toast(`Connected as ${r.user.name || r.user.email}`); loadZoho(new URLSearchParams()); } catch (x) { toast(x.message, true); } e.target.disabled = false; };
@@ -178,9 +181,30 @@
     } catch (x) { toast(x.message, true); } finally { b.disabled = false; b.textContent = 'Sync all unsynced leads'; }
   };
 
+  const SCOPES = { bigin: 'ZohoBigin.modules.ALL, ZohoBigin.users.ALL, ZohoBigin.settings.ALL', crm: 'ZohoCRM.modules.leads.ALL, ZohoCRM.users.READ, ZohoCRM.settings.fields.READ' };
+  function zProductUI(p) {
+    window.__zp = window.__zp || p;
+    $$('.bigin-only').forEach((e) => (e.hidden = p !== 'bigin')); $$('.crm-only').forEach((e) => (e.hidden = p !== 'crm'));
+    $('#zScopes').textContent = SCOPES[p] || '';
+    $('#zIntro').textContent = p === 'bigin' ? 'Each website lead becomes a Bigin Contact and a Deal in your pipeline.' : 'Each website lead becomes a Lead in Zoho CRM.';
+  }
+  $('#zProduct').addEventListener('change', (e) => zProductUI(e.target.value));
+
+  // ---------- notifications ----------
+  async function loadNotify() {
+    const n = await api('/notify'); const f = $('#notifyForm');
+    f.email.value = n.email || ''; f.enabled.checked = !!n.enabled;
+    $('#nDot').className = 'dot ' + (n.smtp && n.enabled ? 'ok' : 'no');
+    $('#nState').textContent = !n.smtp ? 'Email sending not set up yet' : n.enabled ? 'Alerts are on' : 'Alerts are paused';
+    $('#nInfo').textContent = n.smtp ? `Sending from ${n.info.from} via ${n.info.host}` : 'Add the SMTP environment variables (see README), then redeploy.';
+  }
+  $('#notifyForm').onsubmit = async (e) => { e.preventDefault(); const f = e.target; try { await api('/notify', { method: 'PUT', body: { email: f.email.value, enabled: f.enabled.checked } }); toast('Alert settings saved'); loadNotify(); } catch (x) { toast(x.message, true); } };
+  $('#nTest').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Sending…'; try { await api('/notify/test', { method: 'POST' }); toast('Test email sent. Check the inbox (and spam).'); } catch (x) { toast(x.message, true); } e.target.disabled = false; e.target.textContent = 'Send test email'; };
+
   // ---------- settings ----------
   async function loadSettings() {
     const f = $('#acctForm'); f.name.value = me.name; f.email.value = me.email; $('#mustChange').hidden = !me.mustChange;
+    loadNotify().catch((x) => toast(x.message, true));
     const users = await api('/users'); renderUsers(users);
   }
   const renderUsers = (users) => {
